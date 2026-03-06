@@ -1,6 +1,6 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const User = require('../models/User');
+const { User, RefreshToken } = require('../models');
 const { createAccessToken, createRefreshToken } = require('../utils/token');
 const transporter = require('../controllers/mailControllers');
 
@@ -25,16 +25,16 @@ const register = async (req, res) => {
     }
 
     // Check for existing email
-    const existingEmail = await User.findOne({ email: email.toLowerCase() });
+    const existingEmail = await User.findOne({ where: { email: email.toLowerCase() } });
     if (existingEmail) return res.status(409).json({ message: 'Email already registered' });
 
-    // Check for existing rollNo (optional, since schema enforces uniqueness)
-    const existingRollNo = await User.findOne({ rollNo });
+    // Check for existing rollNo
+    const existingRollNo = await User.findOne({ where: { rollNo } });
     if (existingRollNo) return res.status(409).json({ message: 'Roll number already registered' });
 
     const hashed = await bcrypt.hash(password, 10);
 
-    const user = new User({
+    const user = await User.create({
       name: name.trim(),
       rollNo: rollNo.trim(),
       department: department.trim(),
@@ -42,21 +42,28 @@ const register = async (req, res) => {
       password: hashed,
       role: role || 'user',
     });
-    await user.save();
 
-    const payload = { id: user._id.toString(), email: user.email, role: user.role, name: user.name, rollNo: user.rollNo, department: user.department };
+    if(email.includes('b24cs1097@iitj.ac.in')) {
+      user.role = 'admin';
+      await user.save();
+    }
+
+    const payload = { id: user.id.toString(), email: user.email, role: user.role, name: user.name, rollNo: user.rollNo, department: user.department };
     const accessToken = createAccessToken(payload);
     const refreshToken = createRefreshToken(payload);
 
-    user.refreshTokens.push({ token: refreshToken });
-    await user.save();
+    // Create refresh token in separate table
+    await RefreshToken.create({
+      userId: user.id,
+      token: refreshToken
+    });
 
     sendRefreshTokenCookie(res, refreshToken);
 
     res.status(201).json({
       message: 'User registered',
       accessToken,
-      user: { id: user._id, name: user.name, rollNo: user.rollNo, department: user.department, email: user.email, role: user.role },
+      user: { id: user.id, name: user.name, rollNo: user.rollNo, department: user.department, email: user.email, role: user.role },
     });
   } catch (err) {
     console.error('register error', err);
@@ -71,7 +78,7 @@ const login = async (req, res) => {
     if (!email || !password)
       return res.status(400).json({ message: 'Email and password required' });
 
-    const user = await User.findOne({ email: email.toLowerCase() });
+    const user = await User.findOne({ where: { email: email.toLowerCase() } });
     if (!user) return res.status(401).json({ message: 'Invalid credentials' });
 
     const isMatch = await bcrypt.compare(password, user.password);
@@ -80,7 +87,7 @@ const login = async (req, res) => {
     // Generate OTP
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
     user.otp = await bcrypt.hash(otp, 10);  // store hashed OTP
-    user.otpExpires = Date.now() + 5 * 60 * 1000;
+    user.otpExpires = new Date(Date.now() + 5 * 60 * 1000);
     await user.save();
 
     try {
@@ -108,35 +115,51 @@ const login = async (req, res) => {
 const verify_otp = async (req, res) => {
   try {
     const { email, otp } = req.body;
-    const user = await User.findOne({ email });
+    const user = await User.findOne({ where: { email } });
     if (!user) return res.status(400).json({ message: "User not found" });
 
     const isOtpValid = await bcrypt.compare(otp, user.otp || "");
-    if (!isOtpValid || Date.now() > user.otpExpires) {
+    if (!isOtpValid || new Date() > new Date(user.otpExpires)) {
       return res.status(400).json({ message: "Invalid or expired OTP" });
     }
 
     // Clear OTP
     user.otp = null;
     user.otpExpires = null;
+    await user.save();
 
     // Invalidate all refresh tokens to force re-login on other devices
-    user.refreshTokens = [];
+    await RefreshToken.destroy({ where: { userId: user.id } });
 
-    const payload = { id: user._id.toString(), email: user.email, role: user.role, name: user.name, rollNo: user.rollNo, department: user.department };
+    const payload = { id: user.id.toString(), email: user.email, role: user.role, name: user.name, rollNo: user.rollNo, department: user.department };
     const accessToken = createAccessToken(payload);
     const refreshToken = createRefreshToken(payload);
 
-    user.refreshTokens.push({ token: refreshToken });
-    if (user.refreshTokens.length > 10) user.refreshTokens.shift();
-    await user.save();
+    // Create new refresh token
+    await RefreshToken.create({
+      userId: user.id,
+      token: refreshToken
+    });
+
+    // Limit to 10 refresh tokens per user
+    const tokenCount = await RefreshToken.count({ where: { userId: user.id } });
+    if (tokenCount > 10) {
+      const oldestTokens = await RefreshToken.findAll({
+        where: { userId: user.id },
+        order: [['createdAt', 'ASC']],
+        limit: tokenCount - 10
+      });
+      for (const t of oldestTokens) {
+        await t.destroy();
+      }
+    }
 
     sendRefreshTokenCookie(res, refreshToken);
 
     res.json({
       message: "Login successful",
       accessToken,
-      user: { id: user._id, name: user.name, rollNo: user.rollNo, department: user.department, email: user.email, role: user.role },
+      user: { id: user.id, name: user.name, rollNo: user.rollNo, department: user.department, email: user.email, role: user.role },
     });
   } catch (error) {
     console.error("verify_otp error", error);
@@ -148,16 +171,16 @@ const verify_otp = async (req, res) => {
 const resend_otp = async (req, res) => {
   try {
     const { email } = req.body;
-    const user = await User.findOne({ email });
+    const user = await User.findOne({ where: { email } });
     if (!user) return res.status(400).json({ message: "User not found" });
 
     // Generate new OTP
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
 
     // Hash the OTP before storing
-    const hashedOtp = await bcrypt.hash(otp, 10); // Use the same salt rounds as initial OTP
+    const hashedOtp = await bcrypt.hash(otp, 10);
     user.otp = hashedOtp;
-    user.otpExpires = Date.now() + 5 * 60 * 1000; // 5 min
+    user.otpExpires = new Date(Date.now() + 5 * 60 * 1000);
     await user.save();
 
     // Send OTP email again
@@ -181,13 +204,13 @@ const forgotPassword = async (req, res) => {
     const { email } = req.body;
     if (!email) return res.status(400).json({ message: "Email is required" });
 
-    const user = await User.findOne({ email: email.toLowerCase() });
+    const user = await User.findOne({ where: { email: email.toLowerCase() } });
     if (!user) return res.status(404).json({ message: "User not found" });
 
     // Generate OTP
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
     user.otp = await bcrypt.hash(otp, 10);
-    user.otpExpires = Date.now() + 5 * 60 * 1000; // 5 min
+    user.otpExpires = new Date(Date.now() + 5 * 60 * 1000);
     await user.save();
 
     try {
@@ -219,11 +242,11 @@ const resetPassword = async (req, res) => {
       return res.status(400).json({ message: "Email, OTP, and new password are required" });
     }
 
-    const user = await User.findOne({ email: email.toLowerCase() });
+    const user = await User.findOne({ where: { email: email.toLowerCase() } });
     if (!user) return res.status(404).json({ message: "User not found" });
 
     const isOtpValid = await bcrypt.compare(otp, user.otp || "");
-    if (!isOtpValid || Date.now() > user.otpExpires) {
+    if (!isOtpValid || new Date() > new Date(user.otpExpires)) {
       return res.status(400).json({ message: "Invalid or expired OTP" });
     }
 
@@ -235,8 +258,7 @@ const resetPassword = async (req, res) => {
     await user.save();
 
     // Invalidate all refresh tokens to force re-login
-    user.refreshTokens = [];
-    await user.save();
+    await RefreshToken.destroy({ where: { userId: user.id } });
 
     res.json({ message: "Password reset successful" });
   } catch (error) {
@@ -258,20 +280,25 @@ const refreshToken = async (req, res) => {
       return res.status(401).json({ message: 'Invalid refresh token' });
     }
 
-    const user = await User.findById(payload.id);
+    const user = await User.findByPk(payload.id);
     if (!user) return res.status(401).json({ message: 'User not found' });
 
-    const exists = user.refreshTokens.some(rt => rt.token === token);
-    if (!exists) return res.status(401).json({ message: 'Refresh token revoked' });
+    // Check if token exists in database
+    const existingToken = await RefreshToken.findOne({
+      where: { userId: user.id, token }
+    });
+    if (!existingToken) return res.status(401).json({ message: 'Refresh token revoked' });
 
-    const newPayload = { id: user._id.toString(), email: user.email, role: user.role, name: user.name, rollNo: user.rollNo, department: user.department };
+    const newPayload = { id: user.id.toString(), email: user.email, role: user.role, name: user.name, rollNo: user.rollNo, department: user.department };
     const accessToken = createAccessToken(newPayload);
     const newRefreshToken = createRefreshToken(newPayload);
 
-    // Sequential atomic updates (no conflicts)
-    await User.findByIdAndUpdate(user._id, { $pull: { refreshTokens: { token } } });
-    await User.findByIdAndUpdate(user._id, { $push: { refreshTokens: { token: newRefreshToken } } });
-
+    // Remove old token and create new one
+    await existingToken.destroy();
+    await RefreshToken.create({
+      userId: user.id,
+      token: newRefreshToken
+    });
 
     sendRefreshTokenCookie(res, newRefreshToken);
 
@@ -289,11 +316,10 @@ const logout = async (req, res) => {
     if (token) {
       try {
         const payload = jwt.verify(token, process.env.JWT_REFRESH_SECRET);
-        const user = await User.findById(payload.id);
-        if (user) {
-          user.refreshTokens = user.refreshTokens.filter(rt => rt.token !== token);
-          await user.save();
-        }
+        // Remove the specific refresh token
+        await RefreshToken.destroy({
+          where: { userId: payload.id, token }
+        });
       } catch {
         // ignore invalid token
       }

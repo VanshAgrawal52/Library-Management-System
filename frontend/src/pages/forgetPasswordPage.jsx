@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from "react-router-dom";
 import { Mail, Lock, Eye, EyeOff, ArrowLeft, Shield, BookOpen, GraduationCap, CheckCircle, AlertCircle } from 'lucide-react';
 import logo from '../assets/logo.png';
+import { API_URL } from '../config';
 
 export default function ForgotPasswordPage() {
   const navigate = useNavigate();
@@ -41,7 +42,7 @@ export default function ForgotPasswordPage() {
 
     try {
       setLoading(true);
-      const res = await fetch("http://localhost:5000/api/auth/forgot-password", {
+      const res = await fetch(`${API_URL}/api/auth/forgot-password`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: formData.email }),
@@ -102,7 +103,7 @@ export default function ForgotPasswordPage() {
 
     try {
       setLoading(true);
-      const res = await fetch("http://localhost:5000/api/auth/reset-password", {
+      const res = await fetch(`${API_URL}/api/auth/reset-password`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: formData.email, otp: otpString, newPassword: formData.newPassword }),
@@ -131,7 +132,7 @@ export default function ForgotPasswordPage() {
     setOtp(['', '', '', '', '', '']);
 
     try {
-      const res = await fetch("http://localhost:5000/api/auth/forgot-password", {
+      const res = await fetch(`${API_URL}/api/auth/forgot-password`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: formData.email }),

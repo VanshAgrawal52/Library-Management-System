@@ -1,14 +1,14 @@
-const Library = require('../models/library');
+const { Op } = require('sequelize');
+const { Library, Request, LibraryRequest } = require('../models');
 const transporter = require('../controllers/mailControllers');
-const Request = require('../models/request');
 
 // POST: Add a new library
 const addLibrary = async (req, res) => {
   try {
     const { name, email, contactPersonName, contactPhoneNo, contactAddress, remarks } = req.body;
 
-    // Create new library instance
-    const library = new Library({
+    // Create new library
+    const library = await Library.create({
       name,
       email,
       contactPersonName,
@@ -17,11 +17,9 @@ const addLibrary = async (req, res) => {
       remarks,
     });
 
-    // Save to database
-    const savedLibrary = await library.save();
     res.status(201).json({
       message: 'Library added successfully',
-      library: savedLibrary,
+      library,
     });
   } catch (error) {
     res.status(400).json({
@@ -34,7 +32,7 @@ const addLibrary = async (req, res) => {
 // GET: Fetch all libraries
 const fetchLibrary = async (req, res) => {
   try {
-    const libraries = await Library.find();
+    const libraries = await Library.findAll();
     res.status(200).json({
       message: 'Libraries fetched successfully',
       libraries,
@@ -54,13 +52,15 @@ const sendMail = async (req, res) => {
 
   try {
     // Fetch the request
-    const request = await Request.findById(requestId);
+    const request = await Request.findByPk(requestId);
     if (!request) {
       return res.status(404).json({ message: 'Request not found' });
     }
 
     // Fetch selected libraries
-    const libraries = await Library.find({ _id: { $in: libraryIds } });
+    const libraries = await Library.findAll({
+      where: { id: { [Op.in]: libraryIds } }
+    });
     if (libraries.length === 0) {
       return res.status(400).json({ message: 'No valid libraries selected' });
     }
@@ -91,11 +91,17 @@ const sendMail = async (req, res) => {
         `,
       };
 
-      // Update library to include this request
-      await Library.updateOne(
-        { _id: library._id },
-        { $addToSet: { requests: requestId } } // $addToSet prevents duplicates
-      );
+      // Add request to library (using junction table, findOrCreate prevents duplicates)
+      await LibraryRequest.findOrCreate({
+        where: {
+          libraryId: library.id,
+          requestId: request.id
+        },
+        defaults: {
+          libraryId: library.id,
+          requestId: request.id
+        }
+      });
 
       return transporter.sendMail(mailOptions);
     });
@@ -115,7 +121,13 @@ const fetchRequests = async (req, res) => {
   const { libraryId } = req.params;
 
   try {
-    const library = await Library.findById(libraryId).populate('requests');
+    const library = await Library.findByPk(libraryId, {
+      include: [{
+        model: Request,
+        as: 'requests'
+      }]
+    });
+
     if (!library) {
       return res.status(404).json({ message: 'Library not found' });
     }
@@ -132,4 +144,4 @@ const fetchRequests = async (req, res) => {
   }
 };
 
-module.exports = { addLibrary, fetchLibrary, sendMail, fetchRequests};
+module.exports = { addLibrary, fetchLibrary, sendMail, fetchRequests };

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from "react-router-dom";
 import { User, Mail, Lock, CreditCard, Eye, EyeOff, UserPlus, BookOpen, Shield, Users, Zap, GraduationCap, CheckCircle, AlertCircle } from 'lucide-react';
+import { API_URL } from '../config';
 
 export default function RegisterPage() {
     const navigate = useNavigate();
@@ -67,7 +68,7 @@ export default function RegisterPage() {
             setIsSubmitting(true);
             setStatus('');
 
-            const response = await fetch("http://localhost:5000/api/auth/register", {
+            const response = await fetch(`${API_URL}/api/auth/register`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ email, password, name, rollNo, department }),

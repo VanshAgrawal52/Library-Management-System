@@ -1,3 +1,5 @@
+import { API_URL } from '../config';
+
 export async function fetchWithAuth(url, options = {}) {
   let token = localStorage.getItem('token');
 
@@ -20,7 +22,7 @@ export async function fetchWithAuth(url, options = {}) {
     if (errorData.message === 'Invalid or expired access token') {
         console.log('Access token expired, trying to refresh...');
       // Try refresh
-      const refreshRes = await fetch('http://localhost:5000/api/auth/refresh-token', {
+      const refreshRes = await fetch(`${API_URL}/api/auth/refresh-token`, {
         method: 'POST',
         credentials: 'include', // important for refresh cookie
       });

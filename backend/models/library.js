@@ -1,39 +1,42 @@
-const mongoose = require('mongoose');
+const { DataTypes } = require('sequelize');
+const { sequelize } = require('../config/db');
 
-const librarySchema = new mongoose.Schema({
+const Library = sequelize.define('Library', {
+  id: {
+    type: DataTypes.INTEGER,
+    primaryKey: true,
+    autoIncrement: true
+  },
   name: {
-    type: String,
-    required: [true, 'Library name is required'],
-    trim: true,
+    type: DataTypes.STRING(255),
+    allowNull: false
   },
   email: {
-    type: String,
-    required: [true, 'Email is required'],
-    trim: true,
-    match: [/^\S+@\S+\.\S+$/, 'Please provide a valid email address'],
+    type: DataTypes.STRING(255),
+    allowNull: false,
+    validate: {
+      isEmail: true
+    }
   },
   contactPersonName: {
-    type: String,
-    trim: true,
+    type: DataTypes.STRING(255),
+    allowNull: true
   },
   contactPhoneNo: {
-    type: String,
-    trim: true,
+    type: DataTypes.STRING(50),
+    allowNull: true
   },
   contactAddress: {
-    type: String,
-    trim: true,
+    type: DataTypes.TEXT,
+    allowNull: true
   },
   remarks: {
-    type: String,
-    trim: true,
-  },
-  requests: [{
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'Request',
-  }],
+    type: DataTypes.TEXT,
+    allowNull: true
+  }
 }, {
-  timestamps: true,
+  tableName: 'libraries',
+  timestamps: true
 });
 
-module.exports = mongoose.model('Library', librarySchema);
+module.exports = Library;

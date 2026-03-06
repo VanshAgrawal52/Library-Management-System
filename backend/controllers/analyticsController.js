@@ -1,7 +1,5 @@
-const express = require('express');
-const router = express.Router();
-const mongoose = require('mongoose');
-const User = require('../models/User');
+const { Op } = require('sequelize');
+const { User, Request } = require('../models');
 
 // GET user analytics
 const analytics = async (req, res) => {
@@ -9,11 +7,9 @@ const analytics = async (req, res) => {
     const userId = req.user.id;
     const { startDate, endDate } = req.query;
 
-    if (!mongoose.Types.ObjectId.isValid(userId)) {
-      return res.status(400).json({ error: 'Invalid user ID' });
-    }
-
-    const currentUser = await User.findById(userId).select('role department email requests').lean();
+    const currentUser = await User.findByPk(userId, {
+      attributes: ['id', 'role', 'department', 'email']
+    });
     if (!currentUser) {
       return res.status(404).json({ error: 'User not found' });
     }
@@ -26,7 +22,24 @@ const analytics = async (req, res) => {
       return 'Others';
     };
 
-    // Helper function to filter requests by date range
+    // Build date filter for Sequelize
+    const buildDateFilter = () => {
+      const filter = {};
+      if (startDate || endDate) {
+        filter.createdAt = {};
+        if (startDate) {
+          filter.createdAt[Op.gte] = new Date(startDate);
+        }
+        if (endDate) {
+          const end = new Date(endDate);
+          end.setHours(23, 59, 59, 999);
+          filter.createdAt[Op.lte] = end;
+        }
+      }
+      return filter;
+    };
+
+    // Helper function to filter requests by date range (for in-memory filtering)
     const filterByDateRange = (requests) => {
       let filtered = requests;
       if (startDate) {
@@ -47,20 +60,20 @@ const analytics = async (req, res) => {
 
       const timestamps = requests.map(r => new Date(r.createdAt).getTime());
       const sorted = timestamps.sort((a, b) => a - b);
-      
+
       // Response time analysis (for completed requests)
-      const completedRequests = requests.filter(r => 
+      const completedRequests = requests.filter(r =>
         ['arrived', 'accepted', 'rejected'].includes(r.status)
       );
-      
+
       const responseTimes = completedRequests.map(r => {
         const created = new Date(r.createdAt).getTime();
         const now = Date.now();
         return (now - created) / (1000 * 60 * 60 * 24); // days
       });
 
-      const avgResponseTime = responseTimes.length > 0 
-        ? responseTimes.reduce((a, b) => a + b, 0) / responseTimes.length 
+      const avgResponseTime = responseTimes.length > 0
+        ? responseTimes.reduce((a, b) => a + b, 0) / responseTimes.length
         : 0;
 
       return {
@@ -77,12 +90,12 @@ const analytics = async (req, res) => {
     const calculateTrends = (requests) => {
       const monthlyData = {};
       const weeklyData = {};
-      
+
       requests.forEach(r => {
         const date = new Date(r.createdAt);
         const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
         const weekKey = getWeekKey(date);
-        
+
         monthlyData[monthKey] = (monthlyData[monthKey] || 0) + 1;
         weeklyData[weekKey] = (weeklyData[weekKey] || 0) + 1;
       });
@@ -105,11 +118,11 @@ const analytics = async (req, res) => {
     const calculateSuccessRate = (requests) => {
       const total = requests.length;
       if (total === 0) return { successRate: 0, acceptedCount: 0, rejectedCount: 0 };
-      
+
       const accepted = requests.filter(r => r.status === 'accepted').length;
       const rejected = requests.filter(r => r.status === 'rejected').length;
       const completed = accepted + rejected;
-      
+
       return {
         successRate: completed > 0 ? Math.round((accepted / completed) * 100) : 0,
         acceptedCount: accepted,
@@ -122,10 +135,12 @@ const analytics = async (req, res) => {
     const analyzeAuthors = (requests) => {
       const authorCounts = {};
       requests.forEach(r => {
-        const authors = r.authors.split(',').map(a => a.trim());
-        authors.forEach(author => {
-          authorCounts[author] = (authorCounts[author] || 0) + 1;
-        });
+        if (r.authors) {
+          const authors = r.authors.split(',').map(a => a.trim());
+          authors.forEach(author => {
+            authorCounts[author] = (authorCounts[author] || 0) + 1;
+          });
+        }
       });
       return Object.entries(authorCounts)
         .map(([author, count]) => ({ author, count }))
@@ -137,7 +152,9 @@ const analytics = async (req, res) => {
     const analyzePublicationYears = (requests) => {
       const yearCounts = {};
       requests.forEach(r => {
-        yearCounts[r.publicationYear] = (yearCounts[r.publicationYear] || 0) + 1;
+        if (r.publicationYear) {
+          yearCounts[r.publicationYear] = (yearCounts[r.publicationYear] || 0) + 1;
+        }
       });
       return Object.entries(yearCounts)
         .map(([year, count]) => ({ year: parseInt(year), count }))
@@ -163,7 +180,7 @@ const analytics = async (req, res) => {
     const analyzePeakActivity = (requests) => {
       const hourCounts = new Array(24).fill(0);
       const dayOfWeekCounts = new Array(7).fill(0);
-      
+
       requests.forEach(r => {
         const date = new Date(r.createdAt);
         hourCounts[date.getHours()]++;
@@ -171,7 +188,7 @@ const analytics = async (req, res) => {
       });
 
       const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-      
+
       return {
         peakHour: hourCounts.indexOf(Math.max(...hourCounts)),
         peakDay: dayNames[dayOfWeekCounts.indexOf(Math.max(...dayOfWeekCounts))],
@@ -181,7 +198,15 @@ const analytics = async (req, res) => {
     };
 
     if (currentUser.role === 'admin') {
-      const allUsers = await User.find().select('email department requests createdAt').lean();
+      // Fetch all users with their requests
+      const allUsers = await User.findAll({
+        attributes: ['id', 'email', 'department', 'createdAt'],
+        include: [{
+          model: Request,
+          as: 'requests',
+          required: false
+        }]
+      });
 
       let allRequests = [];
       const categoryData = {};
@@ -193,15 +218,16 @@ const analytics = async (req, res) => {
       const departmentDocCounts = {};
 
       allUsers.forEach((u) => {
-        const cat = getCategory(u.email);
+        const userData = u.get({ plain: true });
+        const cat = getCategory(userData.email);
         categoryData[cat] = categoryData[cat] || { users: 0, totalRequests: 0 };
         categoryData[cat].users += 1;
 
-        const dep = u.department || 'Unknown';
+        const dep = userData.department || 'Unknown';
         departmentData[dep] = departmentData[dep] || { users: 0, totalRequests: 0 };
         departmentData[dep].users += 1;
 
-        let reqs = filterByDateRange(u.requests || []);
+        let reqs = filterByDateRange(userData.requests || []);
 
         const totalRequests = reqs.length;
         categoryData[cat].totalRequests += totalRequests;
@@ -212,7 +238,7 @@ const analytics = async (req, res) => {
           const title = r.documentTitle;
           docCounts[title] = (docCounts[title] || 0) + 1;
         });
-        
+
         let maxCount = 0;
         const mostRequested = [];
         for (const [title, count] of Object.entries(docCounts)) {
@@ -227,7 +253,7 @@ const analytics = async (req, res) => {
 
         const userSuccessRate = calculateSuccessRate(reqs);
         usersAnalytics.push({
-          userEmail: u.email,
+          userEmail: userData.email,
           totalRequests,
           mostRequested,
           ...userSuccessRate
@@ -235,7 +261,7 @@ const analytics = async (req, res) => {
 
         if (!categoryDocCounts[cat]) categoryDocCounts[cat] = {};
         if (!departmentDocCounts[dep]) departmentDocCounts[dep] = {};
-        
+
         reqs.forEach((r) => {
           const title = r.documentTitle;
           categoryDocCounts[cat][title] = (categoryDocCounts[cat][title] || 0) + 1;
@@ -243,7 +269,7 @@ const analytics = async (req, res) => {
 
           publisherCounts[r.publisher] = (publisherCounts[r.publisher] || 0) + 1;
           statusCounts[r.status] = (statusCounts[r.status] || 0) + 1;
-          allRequests.push({ ...r, userEmail: u.email, category: cat, department: dep });
+          allRequests.push({ ...r, userEmail: userData.email, category: cat, department: dep });
         });
       });
 
@@ -262,8 +288,8 @@ const analytics = async (req, res) => {
           }
         }
         categoryData[cat].mostRequested = mostRequested;
-        categoryData[cat].averageRequestsPerUser = categoryData[cat].users > 0 
-          ? Math.round((categoryData[cat].totalRequests / categoryData[cat].users) * 10) / 10 
+        categoryData[cat].averageRequestsPerUser = categoryData[cat].users > 0
+          ? Math.round((categoryData[cat].totalRequests / categoryData[cat].users) * 10) / 10
           : 0;
       }
 
@@ -282,8 +308,8 @@ const analytics = async (req, res) => {
           }
         }
         departmentData[dep].mostRequested = mostRequested;
-        departmentData[dep].averageRequestsPerUser = departmentData[dep].users > 0 
-          ? Math.round((departmentData[dep].totalRequests / departmentData[dep].users) * 10) / 10 
+        departmentData[dep].averageRequestsPerUser = departmentData[dep].users > 0
+          ? Math.round((departmentData[dep].totalRequests / departmentData[dep].users) * 10) / 10
           : 0;
       }
 
@@ -324,8 +350,15 @@ const analytics = async (req, res) => {
 
       return res.json(adminAnalytics);
     } else {
-      // Regular user analytics
-      let requests = filterByDateRange(currentUser.requests || []);
+      // Regular user analytics - fetch requests from Request table
+      const dateFilter = buildDateFilter();
+      const requests = await Request.findAll({
+        where: {
+          userId: userId,
+          ...dateFilter
+        },
+        raw: true
+      });
 
       const totalRequests = requests.length;
       const department = currentUser.department;
@@ -336,7 +369,7 @@ const analytics = async (req, res) => {
         const title = r.documentTitle;
         docCounts[title] = (docCounts[title] || 0) + 1;
       });
-      
+
       let maxCount = 0;
       const mostRequested = [];
       for (const [title, count] of Object.entries(docCounts)) {

@@ -18,10 +18,10 @@
     "express": "^5.1.0",
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.2",
-    "mongodb": "^6.20.0",
-    "mongoose": "^8.18.2",
+    "mariadb": "^3.4.0",
     "multer": "^2.0.2",
-    "multer-gridfs-storage": "^5.0.2",
-    "nodemailer": "^7.0.6"
+    "nodemailer": "^7.0.6",
+    "sequelize": "^6.37.5",
+    "uuid": "^11.1.0"
   }
 }

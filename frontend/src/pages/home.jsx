@@ -3,6 +3,7 @@ import { Search, User, Github, BookOpen, FileText, Users, Calendar, Link, Buildi
 import { useNavigate } from "react-router-dom";
 import { fetchWithAuth } from '../utils/fetchWithAuth';
 import logo from '../assets/logo.png';
+import { API_URL } from '../config';
 
 export default function LibraryRequestPage() {
   const navigate = useNavigate();
@@ -74,7 +75,7 @@ export default function LibraryRequestPage() {
 
   const handleLogout = async () => {
     try {
-      const response = await fetch("http://localhost:5000/api/auth/logout", {
+      const response = await fetch(`${API_URL}/api/auth/logout`, {
         method: 'POST',
         credentials: 'include',
         headers: {
@@ -105,7 +106,7 @@ export default function LibraryRequestPage() {
     setIsSubmitting(true);
     try {
       const token = localStorage.getItem('token');
-      const response = await fetchWithAuth('http://localhost:5000/api/requests/submit', {
+      const response = await fetchWithAuth(`${API_URL}/api/requests/submit`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

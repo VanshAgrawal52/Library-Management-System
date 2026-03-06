@@ -4,6 +4,7 @@ import { fetchWithAuth } from '../utils/fetchWithAuth';
 import { Search, User, BookOpen, Users, Shield, Settings, GraduationCap, Building2, Mail, CheckCircle, AlertCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import logo from '../assets/logo.png';
+import { API_URL } from '../config';
 
 const AdminPanel = () => {
     const [users, setUsers] = useState([]);
@@ -26,7 +27,7 @@ const AdminPanel = () => {
                 }
 
                 // Securely check admin role from backend
-                const checkRes = await fetchWithAuth('http://localhost:5000/api/admin/check-admin', {
+                const checkRes = await fetchWithAuth(`${API_URL}/api/admin/check-admin`, {
                     method: 'GET',
                 });
 
@@ -44,7 +45,7 @@ const AdminPanel = () => {
                 }
 
                 // Only if admin verified → fetch users
-                const response = await fetchWithAuth('http://localhost:5000/api/admin/users', {
+                const response = await fetchWithAuth(`${API_URL}/api/admin/users`, {
                     method: 'GET',
                 });
 
@@ -77,7 +78,7 @@ const AdminPanel = () => {
         try {
             const newRole = currentRole === "user" ? "admin" : "user";
             const response = await fetchWithAuth(
-                `http://localhost:5000/api/admin/users/${userId}/role`,
+                `${API_URL}/api/admin/users/${userId}/role`,
                 {
                     method: "PUT",
                     headers: { "Content-Type": "application/json" },
@@ -94,7 +95,7 @@ const AdminPanel = () => {
             // Update state
             setUsers((prevUsers) =>
                 prevUsers.map((u) =>
-                    u._id === userId ? { ...u, role: updatedUser.role } : u
+                    u.id === userId ? { ...u, role: updatedUser.role } : u
                 )
             );
 
@@ -125,7 +126,7 @@ const AdminPanel = () => {
 
     const handleLogout = async () => {
         try {
-            const response = await fetch("http://localhost:5000/api/auth/logout", {
+            const response = await fetch(`${API_URL}/api/auth/logout`, {
                 method: 'POST',
                 credentials: 'include',
                 headers: {
@@ -363,7 +364,7 @@ const AdminPanel = () => {
                                 <tbody className="divide-y divide-slate-200">
                                     {filteredUsers.length > 0 ? (
                                         filteredUsers.map((user) => (
-                                            <tr key={user._id} className="hover:bg-slate-50 transition-colors">
+                                            <tr key={user.id} className="hover:bg-slate-50 transition-colors">
                                                 <td className="px-6 py-5">
                                                     <div>
                                                         <div className="font-bold text-slate-900 text-lg">{user.name}</div>
@@ -396,14 +397,14 @@ const AdminPanel = () => {
                                                 </td>
                                                 <td className="px-6 py-5">
                                                     <button
-                                                        onClick={() => handleRoleToggle(user._id, user.role, user.email)}
-                                                        disabled={!!roleLoading[user._id]}
+                                                        onClick={() => handleRoleToggle(user.id, user.role, user.email)}
+                                                        disabled={!!roleLoading[user.id]}
                                                         className={`px-4 py-2 rounded-lg font-medium transition-all text-white text-sm ${user.role === 'user'
                                                                 ? 'bg-purple-600 hover:bg-purple-700'
                                                                 : 'bg-blue-600 hover:bg-blue-700'
-                                                            } ${roleLoading[user._id] ? 'opacity-70 cursor-not-allowed' : 'shadow-sm hover:shadow-md'}`}
+                                                            } ${roleLoading[user.id] ? 'opacity-70 cursor-not-allowed' : 'shadow-sm hover:shadow-md'}`}
                                                     >
-                                                        {roleLoading[user._id] ? (
+                                                        {roleLoading[user.id] ? (
                                                             <div className="flex items-center justify-center space-x-2">
                                                                 <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
                                                                 <span>{user.role === 'user' ? 'Promoting...' : 'Revoking...'}</span>

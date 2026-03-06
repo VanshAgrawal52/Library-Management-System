@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Search, User, Filter, Eye, Check, X, Clock, AlertCircle, FileText, ExternalLink, BookOpen, Calendar, TrendingUp, Activity, Hourglass, Users, Send, Edit2, GraduationCap, Building2, Mail, Package, CheckCircle } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { fetchWithAuth } from '../utils/fetchWithAuth';
+import { API_URL } from '../config';
 
 export default function ModernLibraryDashboard() {
   const navigate = useNavigate();
@@ -55,7 +56,7 @@ export default function ModernLibraryDashboard() {
       }
 
       try {
-        const response = await fetchWithAuth('http://localhost:5000/api/admin/check-admin', {
+        const response = await fetchWithAuth(`${API_URL}/api/admin/check-admin`, {
           method: 'GET',
         });
 
@@ -90,7 +91,7 @@ export default function ModernLibraryDashboard() {
         return;
       }
 
-      const response = await fetchWithAuth('http://localhost:5000/api/requests/all', {
+      const response = await fetchWithAuth(`${API_URL}/api/requests/all`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -115,7 +116,7 @@ export default function ModernLibraryDashboard() {
 
   const fetchLibraries = async () => {
     try {
-      const response = await fetchWithAuth('http://localhost:5000/api/library/fetch', {
+      const response = await fetchWithAuth(`${API_URL}/api/library/fetch`, {
         method: 'GET',
       });
 
@@ -140,7 +141,7 @@ export default function ModernLibraryDashboard() {
 
     setLibraryModalLoading(true);
     try {
-      const response = await fetchWithAuth(`http://localhost:5000/api/library/${selectedRequestId}/send-emails`, {
+      const response = await fetchWithAuth(`${API_URL}/api/library/${selectedRequestId}/send-emails`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -171,7 +172,7 @@ export default function ModernLibraryDashboard() {
 
   const handleLogout = async () => {
     try {
-      const response = await fetch('http://localhost:5000/api/auth/logout', {
+      const response = await fetch(`${API_URL}/api/auth/logout`, {
         method: 'POST',
         credentials: 'include',
         headers: {
@@ -211,7 +212,7 @@ export default function ModernLibraryDashboard() {
       formData.append('status', 'accepted');
       formData.append('pdf', pdfFile);
 
-      const response = await fetchWithAuth(`http://localhost:5000/api/requests/${selectedRequestId}`, {
+      const response = await fetchWithAuth(`${API_URL}/api/requests/${selectedRequestId}`, {
         method: 'PATCH',
         body: formData,
         headers: {
@@ -251,7 +252,7 @@ export default function ModernLibraryDashboard() {
     setRejectLoading(prev => ({ ...prev, [selectedRequestId]: true }));
 
     try {
-      const response = await fetchWithAuth(`http://localhost:5000/api/requests/${selectedRequestId}`, {
+      const response = await fetchWithAuth(`${API_URL}/api/requests/${selectedRequestId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -282,7 +283,7 @@ export default function ModernLibraryDashboard() {
     setProcessingLoading(prev => ({ ...prev, [requestId]: true }));
 
     try {
-      const response = await fetchWithAuth(`http://localhost:5000/api/requests/${requestId}`, {
+      const response = await fetchWithAuth(`${API_URL}/api/requests/${requestId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -313,7 +314,7 @@ export default function ModernLibraryDashboard() {
   };
 
   const handleEdit = (request) => {
-    setSelectedRequestId(request._id);
+    setSelectedRequestId(request.id);
     setEditFormData({
       documentTitle: request.documentTitle || '',
       authors: request.authors || '',
@@ -343,7 +344,7 @@ export default function ModernLibraryDashboard() {
     setEditLoading(prev => ({ ...prev, [selectedRequestId]: true }));
 
     try {
-      const response = await fetchWithAuth(`http://localhost:5000/api/requests/edit/${selectedRequestId}`, {
+      const response = await fetchWithAuth(`${API_URL}/api/requests/edit/${selectedRequestId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -657,7 +658,7 @@ export default function ModernLibraryDashboard() {
                 <tbody className="divide-y divide-slate-200">
                   {filteredRequests.length > 0 ? (
                     filteredRequests.map((request) => (
-                      <tr key={request._id} className="hover:bg-slate-50 transition-colors">
+                      <tr key={request.id} className="hover:bg-slate-50 transition-colors">
                         <td className="px-6 py-5">
                           <div className="max-w-md">
                             <div className="font-bold text-slate-900 mb-1">{request.documentTitle}</div>
@@ -673,7 +674,7 @@ export default function ModernLibraryDashboard() {
                               )}
                               {request.pdfFileId && request.status === 'accepted' && (
                                 <a
-                                  href={`http://localhost:5000/api/requests/file/${request.pdfFileId}`}
+                                  href={`${API_URL}/api/requests/file/${request.pdfFileId}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="text-blue-600 hover:text-blue-700 flex items-center gap-1"
@@ -711,14 +712,14 @@ export default function ModernLibraryDashboard() {
                             <div className="flex gap-2">
                               <button
                                 onClick={() => handleEdit(request)}
-                                disabled={!!editLoading[request._id]}
-                                className={`p-2 bg-yellow-100 text-yellow-700 border border-yellow-200 rounded-lg transition-colors text-xs font-medium ${editLoading[request._id] ? 'opacity-70 cursor-not-allowed' : 'hover:bg-yellow-200'}`}
+                                disabled={!!editLoading[request.id]}
+                                className={`p-2 bg-yellow-100 text-yellow-700 border border-yellow-200 rounded-lg transition-colors text-xs font-medium ${editLoading[request.id] ? 'opacity-70 cursor-not-allowed' : 'hover:bg-yellow-200'}`}
                                 title="Edit Request"
                               >
                                 <Edit2 className="w-4 h-4" />
                               </button>
                               <button
-                                onClick={() => handleRequestLibraries(request._id)}
+                                onClick={() => handleRequestLibraries(request.id)}
                                 className="p-2 bg-blue-100 text-blue-700 border border-blue-200 rounded-lg hover:bg-blue-200 transition-colors text-xs font-medium"
                                 title="Request from Libraries"
                               >
@@ -728,49 +729,49 @@ export default function ModernLibraryDashboard() {
                             {request.status === 'pending' && (
                               <div className="flex gap-2">
                                 <button
-                                  onClick={() => handleSetProcessing(request._id)}
-                                  disabled={!!processingLoading[request._id]}
-                                  className={`px-3 py-2 bg-amber-100 text-amber-700 border border-amber-200 rounded-lg transition-colors text-xs font-medium ${processingLoading[request._id] ? 'opacity-70 cursor-not-allowed' : 'hover:bg-amber-200'}`}
+                                  onClick={() => handleSetProcessing(request.id)}
+                                  disabled={!!processingLoading[request.id]}
+                                  className={`px-3 py-2 bg-amber-100 text-amber-700 border border-amber-200 rounded-lg transition-colors text-xs font-medium ${processingLoading[request.id] ? 'opacity-70 cursor-not-allowed' : 'hover:bg-amber-200'}`}
                                 >
-                                  {processingLoading[request._id] ? 'Processing...' : 'Process'}
+                                  {processingLoading[request.id] ? 'Processing...' : 'Process'}
                                 </button>
                                 <button
-                                  onClick={() => handleApprove(request._id)}
-                                  disabled={!!approveLoading[request._id]}
-                                  className={`px-3 py-2 bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg transition-colors text-xs font-medium ${approveLoading[request._id] ? 'opacity-70 cursor-not-allowed' : 'hover:bg-emerald-200'}`}
+                                  onClick={() => handleApprove(request.id)}
+                                  disabled={!!approveLoading[request.id]}
+                                  className={`px-3 py-2 bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg transition-colors text-xs font-medium ${approveLoading[request.id] ? 'opacity-70 cursor-not-allowed' : 'hover:bg-emerald-200'}`}
                                 >
-                                  {approveLoading[request._id] ? 'Accepting...' : 'Accept'}
+                                  {approveLoading[request.id] ? 'Accepting...' : 'Accept'}
                                 </button>
                                 <button
-                                  onClick={() => handleReject(request._id)}
-                                  disabled={!!rejectLoading[request._id]}
-                                  className={`px-3 py-2 bg-red-100 text-red-700 border border-red-200 rounded-lg transition-colors text-xs font-medium ${rejectLoading[request._id] ? 'opacity-70 cursor-not-allowed' : 'hover:bg-red-200'}`}
+                                  onClick={() => handleReject(request.id)}
+                                  disabled={!!rejectLoading[request.id]}
+                                  className={`px-3 py-2 bg-red-100 text-red-700 border border-red-200 rounded-lg transition-colors text-xs font-medium ${rejectLoading[request.id] ? 'opacity-70 cursor-not-allowed' : 'hover:bg-red-200'}`}
                                 >
-                                  {rejectLoading[request._id] ? 'Rejecting...' : 'Reject'}
+                                  {rejectLoading[request.id] ? 'Rejecting...' : 'Reject'}
                                 </button>
                               </div>
                             )}
                             {request.status === 'processing' && (
                               <div className="flex gap-2">
                                 <button
-                                  onClick={() => handleApprove(request._id)}
-                                  disabled={!!approveLoading[request._id]}
-                                  className={`px-3 py-2 bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg transition-colors text-xs font-medium ${approveLoading[request._id] ? 'opacity-70 cursor-not-allowed' : 'hover:bg-emerald-200'}`}
+                                  onClick={() => handleApprove(request.id)}
+                                  disabled={!!approveLoading[request.id]}
+                                  className={`px-3 py-2 bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg transition-colors text-xs font-medium ${approveLoading[request.id] ? 'opacity-70 cursor-not-allowed' : 'hover:bg-emerald-200'}`}
                                 >
                                   Accept
                                 </button>
                                 <button
-                                  onClick={() => handleReject(request._id)}
-                                  disabled={!!rejectLoading[request._id]}
-                                  className={`px-3 py-2 bg-red-100 text-red-700 border border-red-200 rounded-lg transition-colors text-xs font-medium ${rejectLoading[request._id] ? 'opacity-70 cursor-not-allowed' : 'hover:bg-red-200'}`}
+                                  onClick={() => handleReject(request.id)}
+                                  disabled={!!rejectLoading[request.id]}
+                                  className={`px-3 py-2 bg-red-100 text-red-700 border border-red-200 rounded-lg transition-colors text-xs font-medium ${rejectLoading[request.id] ? 'opacity-70 cursor-not-allowed' : 'hover:bg-red-200'}`}
                                 >
                                   Reject
                                 </button>
                               </div>
                             )}
                             {(request.status === 'accepted' || request.status === 'rejected') && (
-                              <div className="text-center text-xs text-slate-500 font-medium py-2 -mt-10">
-                                Completed
+                              <div className="flex items-center justify-center px-3 py-2 bg-slate-100 text-slate-600 border border-slate-200 rounded-lg text-xs font-medium">
+                                <span className="mr-1">✓</span> Completed
                               </div>
                             )}
                           </div>
@@ -1121,15 +1122,15 @@ export default function ModernLibraryDashboard() {
             ) : (
               <div className="space-y-2 mb-6 max-h-64 overflow-y-auto">
                 {libraries.map((library) => (
-                  <div key={library._id} className="flex items-center p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors">
+                  <div key={library.id} className="flex items-center p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors">
                     <input
                       type="checkbox"
-                      id={library._id}
-                      checked={selectedLibraries.includes(library._id)}
-                      onChange={() => handleLibrarySelect(library._id)}
+                      id={library.id}
+                      checked={selectedLibraries.includes(library.id)}
+                      onChange={() => handleLibrarySelect(library.id)}
                       className="h-5 w-5 text-blue-600 border-slate-300 rounded focus:ring-blue-500"
                     />
-                    <label htmlFor={library._id} className="ml-3 flex-1 cursor-pointer">
+                    <label htmlFor={library.id} className="ml-3 flex-1 cursor-pointer">
                       <div className="font-medium text-slate-900">{library.name}</div>
                       <div className="text-sm text-slate-600">{library.email}</div>
                     </label>

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Search, User, BookOpen, Plus, Edit2, Trash2, Mail, Phone, MapPin, FileText, AlertCircle, Building2, Users, TrendingUp, Activity, ChevronDown, ChevronUp, GraduationCap, CheckCircle, ExternalLink } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { fetchWithAuth } from '../utils/fetchWithAuth';
+import { API_URL } from '../config';
 
 const ModernLibraryPage = () => {
   const navigate = useNavigate();
@@ -32,7 +33,7 @@ const ModernLibraryPage = () => {
   useEffect(() => {
     const verifyAdminAndFetch = async () => {
       try {
-        const response = await fetchWithAuth('http://localhost:5000/api/admin/check-admin', {
+        const response = await fetchWithAuth(`${API_URL}/api/admin/check-admin`, {
           method: 'GET',
         });
 
@@ -62,7 +63,7 @@ const ModernLibraryPage = () => {
   // Function to fetch libraries
   const fetchLibraries = async () => {
     try {
-      const response = await fetchWithAuth('http://localhost:5000/api/library/fetch', {
+      const response = await fetchWithAuth(`${API_URL}/api/library/fetch`, {
         method: 'GET',
       });
 
@@ -83,7 +84,7 @@ const ModernLibraryPage = () => {
   const fetchLibraryRequests = async (libraryId) => {
     setRequestsLoading(prev => ({ ...prev, [libraryId]: true }));
     try {
-      const response = await fetchWithAuth(`http://localhost:5000/api/library/${libraryId}/requests`, {
+      const response = await fetchWithAuth(`${API_URL}/api/library/${libraryId}/requests`, {
         method: 'GET',
       });
 
@@ -113,7 +114,7 @@ const ModernLibraryPage = () => {
     setIsLoading(true);
 
     try {
-      const adminResponse = await fetchWithAuth('http://localhost:5000/api/admin/check-admin', {
+      const adminResponse = await fetchWithAuth(`${API_URL}/api/admin/check-admin`, {
         method: 'GET',
       });
 
@@ -130,7 +131,7 @@ const ModernLibraryPage = () => {
         return;
       }
 
-      const response = await fetchWithAuth('http://localhost:5000/api/library/add', {
+      const response = await fetchWithAuth(`${API_URL}/api/library/add`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -168,7 +169,7 @@ const ModernLibraryPage = () => {
   // Handle logout
   const handleLogout = async () => {
     try {
-      const response = await fetch('http://localhost:5000/api/auth/logout', {
+      const response = await fetch(`${API_URL}/api/auth/logout`, {
         method: 'POST',
         credentials: 'include',
         headers: {
@@ -223,7 +224,7 @@ const ModernLibraryPage = () => {
     if (!documentSearchLower) return libraryMatch;
 
     // Check if library has any requests matching the document search
-    const requests = libraryRequests[library._id] || [];
+    const requests = libraryRequests[library.id] || [];
     const hasMatchingRequest = requests.some(request =>
       request.documentTitle.toLowerCase().includes(documentSearchLower) ||
       request.publisher.toLowerCase().includes(documentSearchLower) ||
@@ -253,8 +254,8 @@ const ModernLibraryPage = () => {
     if (documentSearchTerm.trim()) {
       // Fetch requests for all libraries if not already fetched
       libraries.forEach(library => {
-        if (!libraryRequests[library._id] && !requestsLoading[library._id]) {
-          fetchLibraryRequests(library._id);
+        if (!libraryRequests[library.id] && !requestsLoading[library.id]) {
+          fetchLibraryRequests(library.id);
         }
       });
     }
@@ -593,7 +594,7 @@ const ModernLibraryPage = () => {
                   </thead>
                   <tbody className="divide-y divide-slate-200">
                     {filteredLibraries.map((library) => (
-                      <React.Fragment key={library._id}>
+                      <React.Fragment key={library.id}>
                         <tr className="hover:bg-slate-50 transition-colors">
                           <td className="px-6 py-5">
                             <div className="flex items-center space-x-3">
@@ -635,27 +636,27 @@ const ModernLibraryPage = () => {
                           </td>
                           <td className="px-6 py-5">
                             <button
-                              onClick={() => toggleLibraryRequests(library._id)}
+                              onClick={() => toggleLibraryRequests(library.id)}
                               className="flex items-center space-x-2 text-blue-600 hover:text-blue-700 transition-colors font-medium text-sm"
                             >
-                              {expandedLibrary === library._id ? (
+                              {expandedLibrary === library.id ? (
                                 <ChevronUp className="w-5 h-5" />
                               ) : (
                                 <ChevronDown className="w-5 h-5" />
                               )}
-                              <span>{expandedLibrary === library._id ? 'Hide' : 'View'} Requests</span>
+                              <span>{expandedLibrary === library.id ? 'Hide' : 'View'} Requests</span>
                             </button>
                           </td>
                         </tr>
-                        {expandedLibrary === library._id && (
+                        {expandedLibrary === library.id && (
                           <tr className="bg-slate-50">
                             <td colSpan="6" className="px-6 py-6">
-                              {requestsLoading[library._id] ? (
+                              {requestsLoading[library.id] ? (
                                 <div className="flex items-center justify-center space-x-2 py-8">
                                   <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
                                   <span className="text-slate-600">Loading requests...</span>
                                 </div>
-                              ) : !libraryRequests[library._id] || libraryRequests[library._id].length === 0 ? (
+                              ) : !libraryRequests[library.id] || libraryRequests[library.id].length === 0 ? (
                                 <div className="text-center py-8">
                                   <AlertCircle className="w-12 h-12 text-slate-300 mx-auto mb-3" />
                                   <p className="text-slate-600">No requests sent to this library yet.</p>
@@ -665,10 +666,10 @@ const ModernLibraryPage = () => {
                                   <div className="flex items-center justify-between">
                                     <h4 className="text-lg font-semibold text-slate-900">Document Requests Sent to {library.name}</h4>
                                     <span className="text-sm text-slate-600">
-                                      {getFilteredRequests(library._id).length} request(s)
+                                      {getFilteredRequests(library.id).length} request(s)
                                     </span>
                                   </div>
-                                  {getFilteredRequests(library._id).length === 0 ? (
+                                  {getFilteredRequests(library.id).length === 0 ? (
                                     <div className="text-center py-8">
                                       <AlertCircle className="w-12 h-12 text-slate-300 mx-auto mb-3" />
                                       <p className="text-slate-600">No matching requests found for your search.</p>
@@ -687,8 +688,8 @@ const ModernLibraryPage = () => {
                                           </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-200">
-                                          {getFilteredRequests(library._id).map((request) => (
-                                            <tr key={request._id} className="hover:bg-slate-50">
+                                          {getFilteredRequests(library.id).map((request) => (
+                                            <tr key={request.id} className="hover:bg-slate-50">
                                               <td className="px-4 py-3">
                                                 <div className="text-sm text-slate-900 font-medium line-clamp-2 max-w-xs">
                                                   {request.documentTitle}

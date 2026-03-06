@@ -1,11 +1,18 @@
-const User = require('../models/User');
+const { Op } = require('sequelize');
+const { User } = require('../models');
 
 // Get all users
 const getAllUsers = async (req, res) => {
   try {
-    const users = await User.find({ _id: { $ne: req.user.id } }).select('name email role');
+    const users = await User.findAll({
+      where: {
+        id: { [Op.ne]: req.user.id }
+      },
+      attributes: ['id', 'name', 'email', 'role']
+    });
     res.json(users);
   } catch (err) {
+    console.error('getAllUsers error:', err);
     res.status(500).json({ message: 'Server error' });
   }
 };
@@ -17,16 +24,23 @@ const updateUserRole = async (req, res) => {
     if (!['user', 'admin'].includes(role)) {
       return res.status(400).json({ message: 'Invalid role' });
     }
-    const user = await User.findByIdAndUpdate(
-      req.params.id,
-      { role },
-      { new: true }
-    ).select('name email role');
+
+    const user = await User.findByPk(req.params.id);
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
-    res.json(user);
+
+    user.role = role;
+    await user.save();
+
+    res.json({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role
+    });
   } catch (err) {
+    console.error('updateUserRole error:', err);
     res.status(500).json({ message: 'Server error' });
   }
 };
@@ -51,4 +65,4 @@ const checkAdmin = async (req, res) => {
   }
 };
 
-module.exports = { getAllUsers , updateUserRole, checkAdmin };
+module.exports = { getAllUsers, updateUserRole, checkAdmin };

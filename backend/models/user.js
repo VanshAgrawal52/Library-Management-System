@@ -1,34 +1,52 @@
-const mongoose = require('mongoose');
-const { Schema } = mongoose;
+const { DataTypes } = require('sequelize');
+const { sequelize } = require('../config/db');
 
-// Define requestSchema in the same file
-const requestSchema = new Schema({
-  email: { type: String, required: true },
-  documentTitle: { type: String, required: true },
-  authors: { type: String, required: true },
-  publicationName: { type: String, required: true },
-  publicationYear: { type: Number, required: true },
-  volumeNo: { type: String, required: true },
-  issueNo: { type: String },
-  pageRange: { type: String },
-  sourceUrl: { type: String, required: true },
-  publisher: { type: String, required: true },
-  status: { type: String, enum: ['processing', 'arrived', 'accepted', 'rejected', 'pending'], default: 'pending' },
-  createdAt: { type: Date, default: Date.now },
-  pdfFileId: { type: mongoose.Schema.Types.ObjectId, ref: 'fs.files' }, // Reference to GridFS file
-  rejectReason: { type: String }
+const User = sequelize.define('User', {
+  id: {
+    type: DataTypes.INTEGER,
+    primaryKey: true,
+    autoIncrement: true
+  },
+  name: {
+    type: DataTypes.STRING(255),
+    allowNull: false
+  },
+  rollNo: {
+    type: DataTypes.STRING(255),
+    allowNull: false,
+    unique: true
+  },
+  department: {
+    type: DataTypes.STRING(255),
+    allowNull: false
+  },
+  email: {
+    type: DataTypes.STRING(255),
+    allowNull: false,
+    unique: true,
+    set(value) {
+      this.setDataValue('email', value.toLowerCase());
+    }
+  },
+  password: {
+    type: DataTypes.STRING(255),
+    allowNull: false
+  },
+  otp: {
+    type: DataTypes.STRING(255),
+    allowNull: true
+  },
+  otpExpires: {
+    type: DataTypes.DATE,
+    allowNull: true
+  },
+  role: {
+    type: DataTypes.ENUM('user', 'admin'),
+    defaultValue: 'user'
+  }
+}, {
+  tableName: 'users',
+  timestamps: true
 });
 
-const userSchema = new Schema({
-  name: { type: String, trim: true, required: true },
-  rollNo: { type: String, trim: true, required: true, unique: true },
-  department: { type: String, trim: true, required: true },
-  email: { type: String, trim: true, required: true, unique: true, lowercase: true },
-  password: { type: String, required: true },
-  otp: { type: String },
-  requests: [requestSchema], // Embed requestSchema as subdocuments
-  role: { type: String, enum: ['user', 'admin'], default: 'user' },
-  refreshTokens: [{ token: String, createdAt: { type: Date, default: Date.now } }]
-}, { timestamps: true });
-
-module.exports = mongoose.model('User', userSchema);
+module.exports = User;

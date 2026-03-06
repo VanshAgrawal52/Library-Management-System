@@ -1,13 +1,14 @@
 import React from "react";
 import { BookOpen, Search, User } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
+import { API_URL } from "../config";
 
 const Navbar = () => {
     const navigate = useNavigate();
 
     const handleLogout = async () => {  
         try {
-            const response = await fetch("http://localhost:5000/api/auth/logout", {
+            const response = await fetch(`${API_URL}/api/auth/logout`, {
                 method: 'POST',
                 credentials: 'include', // Include cookies in the request
                 headers: {

@@ -1,5 +1,4 @@
 const jwt = require('jsonwebtoken');
-const User = require('../models/User');
 
 const verifyAccessToken = async (req, res, next) => {
   try {

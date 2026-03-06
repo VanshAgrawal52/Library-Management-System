@@ -1,8 +1,7 @@
-const User = require('../models/User');
-const Request = require('../models/request');
+const { v4: uuidv4 } = require('uuid');
+const { User, Request } = require('../models');
 const transporter = require('../controllers/mailControllers');
-const { gfs, upload, multerErrorHandler } = require('../config/gridfs');
-const mongoose = require('mongoose');
+const { multerErrorHandler } = require('../config/fileStorage');
 
 const submitRequest = async (req, res) => {
   try {
@@ -33,7 +32,7 @@ const submitRequest = async (req, res) => {
       return res.status(400).json({ message: 'Missing required fields' });
     }
 
-    const user = await User.findById(req.user.id);
+    const user = await User.findByPk(req.user.id);
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
@@ -42,7 +41,9 @@ const submitRequest = async (req, res) => {
       return res.status(403).json({ message: 'Unauthorized' });
     }
 
-    const newRequest = {
+    // Create request directly in the Request table with userId
+    const request = await Request.create({
+      userId: user.id,
       email,
       documentTitle,
       authors,
@@ -53,36 +54,15 @@ const submitRequest = async (req, res) => {
       pageRange,
       sourceUrl,
       publisher
-    };
-
-    user.requests.push(newRequest);
-    await user.save();
-
-    const createdRequest = user.requests[user.requests.length - 1];
-    const metaId = createdRequest._id.toString();
-
-    const request = new Request({
-      email: email,
-      documentTitle: documentTitle,
-      authors: authors,
-      publicationName: publicationName,
-      publicationYear: publicationYear,
-      volumeNo: volumeNo,
-      issueNo: issueNo,
-      pageRange: pageRange,
-      sourceUrl: sourceUrl,
-      publisher: publisher,
-      metaId: metaId
     });
-    await request.save();
 
     // Fetch all admin users to send notification emails
-    const admins = await User.find({ role: 'admin' });
+    const admins = await User.findAll({ where: { role: 'admin' } });
 
     // Send email to all admins about the new request
     if (admins.length > 0) {
       const adminEmailPromises = admins.map(async (admin) => {
-        const emailText = `Dear Admin,\n\nA new document request has been submitted.\n\nRequester Information:\nName: ${user.name}\nEmail: ${user.email}\nRoll No: ${user.rollNo}\nDepartment: ${user.department}\n\nRequest Details:\nDocument Title: ${documentTitle}\nAuthors: ${authors}\nPublication Name: ${publicationName}\nPublication Year: ${publicationYear}\nVolume No: ${volumeNo}\nIssue No: ${issueNo || 'N/A'}\nPage Range: ${pageRange || 'N/A'}\nPublisher: ${publisher}\nSource URL: ${sourceUrl}\n\nPlease review and process this request at your earliest convenience.\n\nThank you,\IIT Jodhpur Central Library System`;
+        const emailText = `Dear Admin,\n\nA new document request has been submitted.\n\nRequester Information:\nName: ${user.name}\nEmail: ${user.email}\nRoll No: ${user.rollNo}\nDepartment: ${user.department}\n\nRequest Details:\nDocument Title: ${documentTitle}\nAuthors: ${authors}\nPublication Name: ${publicationName}\nPublication Year: ${publicationYear}\nVolume No: ${volumeNo}\nIssue No: ${issueNo || 'N/A'}\nPage Range: ${pageRange || 'N/A'}\nPublisher: ${publisher}\nSource URL: ${sourceUrl}\n\nPlease review and process this request at your earliest convenience.\n\nThank you,\nIIT Jodhpur Central Library System`;
 
         const emailHtml = `
           <h2>New Document Request Submitted</h2>
@@ -134,7 +114,7 @@ const submitRequest = async (req, res) => {
       await Promise.allSettled(adminEmailPromises);
     }
 
-    res.status(201).json({ message: 'Request submitted successfully', request: newRequest });
+    res.status(201).json({ message: 'Request submitted successfully', request });
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: 'Server error' });
@@ -143,27 +123,29 @@ const submitRequest = async (req, res) => {
 
 const fetchRequest = async (req, res) => {
   try {
-    const user = await User.findById(req.user.id).select('requests');
-    if (!user) {
-      return res.status(404).json({ message: 'User not found' });
-    }
+    // Fetch requests for the current user directly from Request table
+    const requests = await Request.findAll({
+      where: { userId: req.user.id },
+      order: [['createdAt', 'DESC']]
+    });
 
-    // Sort user's requests by createdAt (newest first)
-    const sortedRequests = [...user.requests].sort(
-      (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
-    );
-
-    res.json(sortedRequests);
+    res.json(requests);
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: 'Server error fetching requests' });
   }
 };
 
-
 const fetchAllRequest = async (req, res) => {
   try {
-    const requests = await Request.find().sort({ createdAt: -1 });
+    const requests = await Request.findAll({
+      order: [['createdAt', 'DESC']],
+      include: [{
+        model: User,
+        as: 'user',
+        attributes: ['id', 'name', 'email', 'rollNo', 'department']
+      }]
+    });
     res.json(requests);
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -199,7 +181,7 @@ const updateRequestStatus = async (req, res) => {
   }
 
   try {
-    const request = await Request.findById(id);
+    const request = await Request.findByPk(id);
     if (!request) {
       return res.status(404).json({ message: 'Request not found' });
     }
@@ -208,71 +190,36 @@ const updateRequestStatus = async (req, res) => {
     if (status === 'rejected') {
       request.rejectReason = rejectReason;
       request.pdfFileId = null;
+      request.pdfData = null;
+      request.pdfFilename = null;
+      request.pdfMimetype = null;
     } else if (status === 'accepted' && req.file) {
-      // If using memoryUpload, req.file will contain a buffer we can write
-      // to GridFS. Ensure we have a GridFSBucket; if the exported `gfs` is not
-      // yet initialized, create one from mongoose.connection.db.
-      const gfsBucket = gfs || (mongoose.connection && mongoose.connection.db
-        ? new mongoose.mongo.GridFSBucket(mongoose.connection.db, { bucketName: 'uploads' })
-        : null);
-
-      if (req.file && req.file.buffer && gfsBucket) {
-        const uploadStream = gfsBucket.openUploadStream(req.file.originalname, {
-          contentType: req.file.mimetype,
-          metadata: { originalname: req.file.originalname, fieldname: req.file.fieldname },
-        });
-
-        // Write buffer and await finish to get file id
-        await new Promise((resolve, reject) => {
-          uploadStream.on('error', (err) => {
-            console.error('GridFS upload stream error:', err);
-            reject(err);
-          });
-          uploadStream.on('finish', () => resolve());
-          // write buffer
-          uploadStream.end(req.file.buffer);
-        }).catch((err) => {
-          console.error('Error writing file to GridFS:', err);
-          return res.status(500).json({ message: 'Uploaded file could not be saved' });
-        });
-
-        const fileId = uploadStream.id;
-        if (!fileId) {
-          console.error('GridFS upload did not yield an id', req.file);
-          return res.status(500).json({ message: 'Uploaded file could not be saved' });
-        }
-
-        request.pdfFileId = fileId.toString();
+      // Save file to database
+      if (req.file && req.file.buffer) {
+        const fileId = uuidv4();
+        request.pdfFileId = fileId;
+        request.pdfData = req.file.buffer;
+        request.pdfFilename = req.file.originalname;
+        request.pdfMimetype = req.file.mimetype;
         request.rejectReason = null;
       } else {
-        console.error('No file buffer available or GridFS not initialized', req.file);
+        console.error('No file buffer available', req.file);
         return res.status(500).json({ message: 'Uploaded file could not be saved' });
       }
     } else {
       request.rejectReason = null;
       request.pdfFileId = null;
+      request.pdfData = null;
+      request.pdfFilename = null;
+      request.pdfMimetype = null;
     }
     await request.save();
 
-    const user = await User.findOne({ 'requests._id': request.metaId });
+    // Find the user who owns this request
+    const user = await User.findByPk(request.userId);
     if (!user) {
       return res.status(400).json({ message: 'User with this request not found' });
     }
-
-    const embeddedRequest = user.requests.id(request.metaId);
-    if (!embeddedRequest) {
-      return res.status(400).json({ message: 'Embedded request not found in user data' });
-    }
-
-    embeddedRequest.status = status;
-    embeddedRequest.rejectReason = status === 'rejected' ? rejectReason : null;
-    if (status === 'accepted' && req.file) {
-      // embeddedRequest should mirror the main request.pdfFileId
-      embeddedRequest.pdfFileId = request.pdfFileId;
-    } else {
-      embeddedRequest.pdfFileId = null;
-    }
-    await user.save();
 
     let emailText = `Dear User,\n\nYour document request for "${request.documentTitle}" has been updated to "${status}".`;
     let emailHtml = `
@@ -305,8 +252,7 @@ const updateRequestStatus = async (req, res) => {
 
     res.json({
       message: 'Request status updated successfully',
-      globalRequest: request,
-      userRequest: embeddedRequest,
+      request
     });
   } catch (error) {
     console.error('Error updating request status or sending email:', error);
@@ -314,27 +260,28 @@ const updateRequestStatus = async (req, res) => {
   }
 };
 
-const getGFS = () => {
-  if (!mongoose.connection || !mongoose.connection.db) {
-    throw new Error('MongoDB connection not ready');
-  }
-  return new mongoose.mongo.GridFSBucket(mongoose.connection.db, {
-    bucketName: 'uploads',
-  });
-};
-
 const getFile = async (req, res) => {
   try {
-    const gfs = getGFS(); // dynamically create GridFSBucket
-    const fileId = new mongoose.Types.ObjectId(req.params.fileId);
-    const downloadStream = gfs.openDownloadStream(fileId);
+    const fileId = req.params.fileId;
 
-    downloadStream.on('error', () => {
-      res.status(404).json({ message: 'File not found' });
+    // Find request with this file ID
+    const request = await Request.findOne({
+      where: { pdfFileId: fileId }
     });
 
+    if (!request || !request.pdfData) {
+      return res.status(404).json({ message: 'File not found' });
+    }
+
+    // Set headers for inline PDF viewing in browser
     res.set('Content-Type', 'application/pdf');
-    downloadStream.pipe(res);
+    res.set('Content-Disposition', `inline; filename="${request.pdfFilename || 'document.pdf'}"`);
+    res.set('Content-Length', request.pdfData.length);
+    res.set('Cache-Control', 'public, max-age=3600');
+    res.set('Accept-Ranges', 'bytes');
+
+    // Send the file data
+    res.send(request.pdfData);
   } catch (error) {
     console.error('Error retrieving file:', error);
     res.status(500).json({ message: 'Server error' });
@@ -356,8 +303,9 @@ const updateInfo = async (req, res) => {
       sourceUrl,
     } = req.body;
 
-    // Validate requestId
-    if (!mongoose.Types.ObjectId.isValid(requestId)) {
+    // Validate requestId (should be a number for SQL)
+    const id = parseInt(requestId, 10);
+    if (isNaN(id)) {
       return res.status(400).json({ message: 'Invalid request ID' });
     }
 
@@ -387,56 +335,28 @@ const updateInfo = async (req, res) => {
       return res.status(400).json({ message: 'Invalid source URL' });
     }
 
-    // Find the request in the Request collection
-    const request = await Request.findById(requestId);
+    // Find the request
+    const request = await Request.findByPk(id);
     if (!request) {
       return res.status(404).json({ message: 'Request not found' });
     }
 
-    // Prepare update data
-    const updateData = {
-      documentTitle,
-      authors,
-      publicationName,
-      publisher,
-      publicationYear: year,
-      volumeNo,
-      issueNo: issueNo || null,
-      pageRange: pageRange || null,
-      sourceUrl,
-    };
+    // Update the request
+    request.documentTitle = documentTitle;
+    request.authors = authors;
+    request.publicationName = publicationName;
+    request.publisher = publisher;
+    request.publicationYear = year;
+    request.volumeNo = volumeNo;
+    request.issueNo = issueNo || null;
+    request.pageRange = pageRange || null;
+    request.sourceUrl = sourceUrl;
 
-    // Update the Request collection
-    const updatedRequest = await Request.findByIdAndUpdate(
-      requestId,
-      updateData,
-      { new: true }
-    );
-
-    // Find the user with matching email
-    const user = await User.findOne({ email: request.email });
-    if (!user) {
-      return res.status(404).json({ message: 'User not found' });
-    }
-
-    // Find and update the request in the user's requests array using metaId
-    const requestIndex = user.requests.findIndex(
-      (req) => req._id.toString() === request.metaId.toString()
-    );
-    if (requestIndex === -1) {
-      return res.status(404).json({ message: 'Request not found in user\'s requests array' });
-    }
-
-    user.requests[requestIndex] = {
-      ...user.requests[requestIndex].toObject(),
-      ...updateData,
-    };
-
-    await user.save();
+    await request.save();
 
     res.status(200).json({
       message: 'Request updated successfully',
-      request: updatedRequest,
+      request,
     });
   } catch (error) {
     console.error('Error updating request:', error);

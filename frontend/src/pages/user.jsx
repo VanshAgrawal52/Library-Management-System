@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Search, Eye, Download, Clock, CheckCircle, Truck, Package, MapPin, User, BookOpen, Users, Hourglass, X, GraduationCap, Building2, Mail, IdCard } from 'lucide-react';
 import { Link, useNavigate } from "react-router-dom";
 import { fetchWithAuth } from '../utils/fetchWithAuth';
+import { API_URL } from '../config';
 
 const UserDashboard = () => {
     const navigate = useNavigate();
@@ -40,7 +41,7 @@ const UserDashboard = () => {
 
     const handleLogout = async () => {
         try {
-            const response = await fetch("http://localhost:5000/api/auth/logout", {
+            const response = await fetch(`${API_URL}/api/auth/logout`, {
                 method: 'POST',
                 credentials: 'include',
                 headers: {
@@ -66,7 +67,7 @@ const UserDashboard = () => {
         const fetchRequests = async () => {
             try {
                 const token = localStorage.getItem('token');
-                const response = await fetchWithAuth("http://localhost:5000/api/requests", {
+                const response = await fetchWithAuth(`${API_URL}/api/requests`, {
                     method: "GET",
                     headers: {
                         "Content-Type": "application/json",
@@ -91,33 +92,11 @@ const UserDashboard = () => {
         fetchRequests();
     }, [navigate]);
 
-    // Handle file download
+    // Handle file view - opens PDF in new tab
     const handleDownload = async (fileId, documentTitle) => {
         try {
-            const response = await fetchWithAuth(`http://localhost:5000/api/requests/file/${fileId}`, {
-                method: 'GET',
-                headers: {
-                    Authorization: `Bearer ${localStorage.getItem('token')}`,
-                },
-            });
-
-            if (!response.ok) {
-                const errorData = await response.json();
-                throw new Error(errorData.message || 'Failed to download file');
-            }
-
-            const blob = await response.blob();
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `${documentTitle}.pdf` || 'document.pdf';
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            window.URL.revokeObjectURL(url);
-
-            setStatus('File downloaded successfully');
-            setTimeout(() => setStatus(''), 3000);
+            // Open the PDF in a new tab
+            window.open(`${API_URL}/api/requests/file/${fileId}`, '_blank');
         } catch (error) {
             console.error('Error downloading file:', error);
             setStatus(`Failed to download file: ${error.message}`);
@@ -372,7 +351,7 @@ const UserDashboard = () => {
                                                 request.publicationName?.toLowerCase().includes(searchTerm.toLowerCase())
                                             )
                                             .map((request, index) => (
-                                                <tr key={request._id || index} className="hover:bg-slate-50 transition-colors duration-150">
+                                                <tr key={request.id || index} className="hover:bg-slate-50 transition-colors duration-150">
                                                     <td className="px-6 py-5">
                                                         <div className="max-w-md">
                                                             <div className="font-bold text-slate-900 mb-1">{request.documentTitle ?? "Untitled Document"}</div>
@@ -411,10 +390,10 @@ const UserDashboard = () => {
                                                                     ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-sm hover:shadow-md cursor-pointer'
                                                                     : 'bg-slate-100 text-slate-400 cursor-not-allowed'
                                                                 }`}
-                                                            title={request.status !== 'accepted' ? 'Available after acceptance' : !request.pdfFileId ? 'No file available' : 'Download PDF'}
+                                                            title={request.status !== 'accepted' ? 'Available after acceptance' : !request.pdfFileId ? 'No file available' : 'View PDF'}
                                                         >
-                                                            <Download className="w-4 h-4" />
-                                                            <span>Download</span>
+                                                            <Eye className="w-4 h-4" />
+                                                            <span>View</span>
                                                         </button>
                                                     </td>
                                                 </tr>

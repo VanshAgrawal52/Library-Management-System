@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
+import { API_URL } from "../config"
 import {
   BarChart,
   Bar,
@@ -67,7 +68,7 @@ const AnalyticsPage = () => {
       }
 
       // Check if user is admin (securely)
-      const checkRes = await fetchWithAuth("http://localhost:5000/api/admin/check-admin", {
+      const checkRes = await fetchWithAuth(`${API_URL}/api/admin/check-admin`, {
         method: "GET",
       })
 
@@ -97,7 +98,7 @@ const AnalyticsPage = () => {
   const fetchAnalytics = async () => {
     try {
       setLoading(true)
-      const baseUrl = "http://localhost:5000/api/analytics"
+      const baseUrl = `${API_URL}/api/analytics`
       const params = new URLSearchParams()
 
       if (startDate) params.append("startDate", startDate.toISOString())
@@ -129,7 +130,7 @@ const AnalyticsPage = () => {
   const fetchAllUsers = async () => {
     try {
       const token = localStorage.getItem("token")
-      const response = await fetchWithAuth("http://localhost:5000/api/admin/users", {
+      const response = await fetchWithAuth(`${API_URL}/api/admin/users`, {
         method: "GET",
         headers: {
           "Content-Type": "application/json",
@@ -1236,7 +1237,7 @@ const AnalyticsPage = () => {
 
   const handleLogout = async () => {
     try {
-      const response = await fetch("http://localhost:5000/api/auth/logout", {
+      const response = await fetch(`${API_URL}/api/auth/logout`, {
         method: "POST",
         credentials: "include",
         headers: {
@@ -2109,7 +2110,7 @@ const AnalyticsPage = () => {
                   </thead>
                   <tbody className="divide-y divide-slate-200">
                     {filteredRequests.map((request, index) => (
-                      <tr key={request._id || index} className="hover:bg-slate-50 transition-colors">
+                      <tr key={request.id || index} className="hover:bg-slate-50 transition-colors">
                         {isAdmin && <td className="py-4 px-4 text-slate-600 text-xs">{request.userEmail}</td>}
                         <td className="py-4 px-4 text-slate-900 font-medium">{request.documentTitle}</td>
                         <td className="py-4 px-4 text-slate-600">{request.publisher}</td>
